@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.DialogInterface
+import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -22,7 +23,6 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import java.io.BufferedReader
 import java.io.InputStreamReader
-import java.io.OutputStreamWriter
 import java.util.*
 import kotlin.concurrent.thread
 
@@ -39,10 +39,36 @@ class MainActivity : AppCompatActivity() {
     private val sessions = mutableListOf<TerminalSession>()
     private var currentSessionIndex = -1
     private val handler = Handler(Looper.getMainLooper())
+    private var currentDir: String = System.getProperty("user.dir") ?: "/data/data/com.nuxterminal.app/files"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        try {
+            buildUI()
+        } catch (e: Exception) {
+            // Jika gagal membangun UI, tampilkan error agar tidak force close sepi
+            val tv = TextView(this)
+            tv.text = "Nux Terminal gagal dimulai:\n${e.message}\n\nCoba pasang ulang APK atau beri izin penyimpanan."
+            tv.textSize = 14f
+            tv.typeface = android.graphics.Typeface.MONOSPACE
+            tv.setTextColor(Color.parseColor("#FF0000"))
+            tv.setBackgroundColor(Color.parseColor("#121212"))
+            tv.setPadding(20, 20, 20, 20)
+            setContentView(tv)
+            return
+        }
+
+        // Toolbar actions
+        btnNewSession.setOnClickListener { newSession() }
+        btnKeyboard.setOnClickListener { toggleKeyboard() }
+        btnSettings.setOnClickListener { showSettings() }
+
+        // Initialize default session
+        newSession()
+    }
+
+    private fun buildUI() {
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
 
@@ -72,8 +98,8 @@ class MainActivity : AppCompatActivity() {
         outputView.typeface = android.graphics.Typeface.MONOSPACE
         outputView.movementMethod = ScrollingMovementMethod()
         outputView.setPadding(dpToPx(10), dpToPx(10), dpToPx(10), dpToPx(10))
-        outputView.setTextColor(android.graphics.Color.parseColor("#00FF00")) // green text
-        outputView.setBackgroundColor(android.graphics.Color.parseColor("#121212")) // dark bg
+        outputView.setTextColor(Color.parseColor("#00FF00"))
+        outputView.setBackgroundColor(Color.parseColor("#121212"))
         scrollView.addView(outputView)
         val svParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -86,13 +112,15 @@ class MainActivity : AppCompatActivity() {
         inputView = EditText(this)
         inputView.textSize = 14f
         inputView.typeface = android.graphics.Typeface.MONOSPACE
-        inputView.setTextColor(android.graphics.Color.parseColor("#FFFFFF"))
-        inputView.setHintTextColor(android.graphics.Color.parseColor("#888888"))
+        inputView.setTextColor(Color.parseColor("#FFFFFF"))
+        inputView.setHintTextColor(Color.parseColor("#888888"))
         inputView.hint = "Ketik perintah..."
         inputView.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        inputView.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        inputView.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_DONE
         inputView.setPadding(dpToPx(10), dpToPx(8), dpToPx(10), dpToPx(8))
-        inputView.setBackgroundColor(android.graphics.Color.parseColor("#1E1E1E"))
+        inputView.setBackgroundColor(Color.parseColor("#1E1E1E"))
+
+        // Detect Enter via key listener (hardware keyboard)
         inputView.setOnKeyListener { _, keyCode, event ->
             if (keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN) {
                 val cmd = inputView.text.toString()
@@ -103,6 +131,19 @@ class MainActivity : AppCompatActivity() {
                 false
             }
         }
+
+        // Detect Enter via IME action (soft keyboard)
+        inputView.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_UNSPECIFIED) {
+                val cmd = inputView.text.toString()
+                inputView.text.clear()
+                executeCommand(cmd)
+                true
+            } else {
+                false
+            }
+        }
+
         val ivParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             dpToPx(48)
@@ -111,14 +152,6 @@ class MainActivity : AppCompatActivity() {
         root.addView(inputView)
 
         setContentView(root)
-
-        // Toolbar actions
-        btnNewSession.setOnClickListener { newSession() }
-        btnKeyboard.setOnClickListener { toggleKeyboard() }
-        btnSettings.setOnClickListener { showSettings() }
-
-        // Initialize default session
-        newSession()
     }
 
     private fun makeToolbarBtn(text: String): Button {
@@ -130,8 +163,8 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.MATCH_PARENT
         )
-        b.setBackgroundColor(android.graphics.Color.parseColor("#1E1E1E"))
-        b.setTextColor(android.graphics.Color.parseColor("#00FF00"))
+        b.setBackgroundColor(Color.parseColor("#1E1E1E"))
+        b.setTextColor(Color.parseColor("#00FF00"))
         return b
     }
 
@@ -172,7 +205,7 @@ class MainActivity : AppCompatActivity() {
                 return
             }
             cmd.equals("cd", ignoreCase = true) -> {
-                changeDirectory(System.getProperty("user.home"))
+                changeDirectory(System.getProperty("user.home") ?: currentDir)
                 return
             }
             cmd.equals("history", ignoreCase = true) -> {
@@ -193,8 +226,9 @@ class MainActivity : AppCompatActivity() {
         // Run command in background thread
         thread(isDaemon = true) {
             try {
+                val dir = java.io.File(currentDir)
                 val process = ProcessBuilder("/system/bin/sh", "-c", cmd)
-                    .directory(java.io.File(System.getProperty("user.dir")))
+                    .directory(dir)
                     .redirectErrorStream(true)
                     .start()
 
@@ -213,7 +247,7 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 handler.post {
-                    appendOutput("Error: ${e.message}\n$ ")
+                    appendOutput("Error: ${e.message ?: "tidak diketahui"}\n$ ")
                     scrollToBottom()
                 }
             }
@@ -230,7 +264,7 @@ class MainActivity : AppCompatActivity() {
             appendOutput("cd: bukan direktori: $dir\n$ ")
             return
         }
-        System.setProperty("user.dir", f.absolutePath)
+        currentDir = f.absolutePath
         appendOutput("$ ")
     }
 
@@ -247,22 +281,34 @@ class MainActivity : AppCompatActivity() {
     private fun requestFocusInput() {
         handler.post {
             inputView.requestFocus()
-            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-            imm.showSoftInput(inputView, InputMethodManager.SHOW_IMPLICIT)
+            try {
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                imm.showSoftInput(inputView, InputMethodManager.SHOW_IMPLICIT)
+            } catch (e: Exception) {
+                // Abaikan jika keyboard tidak bisa ditampilkan
+            }
         }
     }
 
     private fun toggleKeyboard() {
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        imm.toggleSoftInput(InputMethodManager.SHOW_IMPLICIT, 0)
+        try {
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.toggleSoftInput(InputMethodManager.SHOW_IMPLICIT, 0)
+        } catch (e: Exception) {
+            // Abaikan
+        }
     }
 
     private fun showSettings() {
-        AlertDialog.Builder(this)
-            .setTitle("Pengaturan Nux Terminal")
-            .setMessage("Lingkungan: proot userspace (rootfs diunduh saat pertama kali)\nTema: Gelap\nFont: Monospace\n\nFitur lanjutan (proot + Alpine/Debian rootfs) memerlukan unduhan tambahan dan akan tersedia dalam update mendatang.")
-            .setPositiveButton("OK") { _, _ -> }
-            .show()
+        try {
+            AlertDialog.Builder(this)
+                .setTitle("Pengaturan Nux Terminal")
+                .setMessage("Lingkungan: proot userspace (rootfs belum diintegrasikan)\nTema: Gelap\nFont: Monospace\nDirektori kerja: $currentDir\n\nFitur lanjutan (proot + Alpine/Debian rootfs) akan tersedia dalam update mendatang.")
+                .setPositiveButton("OK") { _, _ -> }
+                .show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Pengaturan error: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun dpToPx(dp: Int): Int {
@@ -272,6 +318,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Jangan memaksa showSoftInput di onResume untuk menghindari crash pada beberapa perangkat
         requestFocusInput()
     }
 }
@@ -295,8 +342,6 @@ object LinuxEnvironment {
     fun isAvailable(): Boolean = false
 
     fun startProot(rootfsPath: String): Boolean {
-        // Placeholder: proot integration memerlukan native binary
-        // dan rootfs yang dikonfigurasi di assets atau unduhan internal.
         return false
     }
 }
