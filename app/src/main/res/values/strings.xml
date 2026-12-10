@@ -3,5 +3,5 @@ resources>
     <string name="toolbar_new_session">+ Sesi</string>
     <string name="toolbar_keyboard">Papanketik</string>
     <string name="toolbar_settings">Pengaturan</string>
-    <string name="hint_terminal">Ketik perintah…</string>
+    <string name="hint_terminal">Ketik perintah...</string>
 </resources>
