@@ -11,11 +11,10 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@drawable/ic_launcher"
-        android:label="Nux Terminal"
-        android:roundIcon="@drawable/ic_launcher_round"
+        android:label="@string/app_name"
+        android:icon="@android:drawable/ic_dialog_info"
         android:supportsRtl="true"
-        android:theme="@style/Theme.NuxTerminal"
+        android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
         android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"
