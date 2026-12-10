@@ -72,8 +72,8 @@ class MainActivity : AppCompatActivity() {
         outputView.typeface = android.graphics.Typeface.MONOSPACE
         outputView.movementMethod = ScrollingMovementMethod()
         outputView.setPadding(dpToPx(10), dpToPx(10), dpToPx(10), dpToPx(10))
-        outputView.setTextColor(0xFF00FF00) // green text
-        outputView.setBackgroundColor(0xFF121212) // dark bg
+        outputView.setTextColor(android.graphics.Color.parseColor("#00FF00")) // green text
+        outputView.setBackgroundColor(android.graphics.Color.parseColor("#121212")) // dark bg
         scrollView.addView(outputView)
         val svParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -86,13 +86,13 @@ class MainActivity : AppCompatActivity() {
         inputView = EditText(this)
         inputView.textSize = 14f
         inputView.typeface = android.graphics.Typeface.MONOSPACE
-        inputView.setTextColor(0xFFFFFFFF)
-        inputView.setHintTextColor(0xFF888888)
+        inputView.setTextColor(android.graphics.Color.parseColor("#FFFFFF"))
+        inputView.setHintTextColor(android.graphics.Color.parseColor("#888888"))
         inputView.hint = "Ketik perintah..."
         inputView.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         inputView.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
         inputView.setPadding(dpToPx(10), dpToPx(8), dpToPx(10), dpToPx(8))
-        inputView.setBackgroundColor(0xFF1E1E1E)
+        inputView.setBackgroundColor(android.graphics.Color.parseColor("#1E1E1E"))
         inputView.setOnKeyListener { _, keyCode, event ->
             if (keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN) {
                 val cmd = inputView.text.toString()
@@ -130,8 +130,8 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.MATCH_PARENT
         )
-        b.setBackgroundColor(0xFF1E1E1E)
-        b.setTextColor(0xFF00FF00)
+        b.setBackgroundColor(android.graphics.Color.parseColor("#1E1E1E"))
+        b.setTextColor(android.graphics.Color.parseColor("#00FF00"))
         return b
     }
 
