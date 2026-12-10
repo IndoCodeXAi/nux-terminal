@@ -9,9 +9,11 @@ import android.text.method.ScrollingMovementMethod
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.content.Context
+import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -29,6 +31,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var inputView: EditText
     private lateinit var scrollView: ScrollView
     private lateinit var root: LinearLayout
+    private lateinit var btnExecute: Button
 
     private val sessions = mutableListOf<TerminalSession>()
     private var currentSessionIndex = -1
@@ -61,9 +64,10 @@ class MainActivity : AppCompatActivity() {
         root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
 
+        // Output
         scrollView = ScrollView(this)
         outputView = TextView(this)
-        outputView.text = "Nux Terminal v1.0 (ARM64)\nKetik perintah, tekan ENTER.\nContoh: ls, pwd, mkdir\n\n$ "
+        outputView.text = "Nux Terminal v1.0 (ARM64)\nKetik perintah, lalu tekan JALANKAN atau ENTER.\nContoh: ls, pwd, mkdir, cat\n\n$ "
         outputView.textSize = 16f
         outputView.typeface = android.graphics.Typeface.MONOSPACE
         outputView.movementMethod = ScrollingMovementMethod()
@@ -79,6 +83,14 @@ class MainActivity : AppCompatActivity() {
         scrollView.layoutParams = svParams
         root.addView(scrollView)
 
+        // Input row: EditText + Jalankan button
+        val inputRow = LinearLayout(this)
+        inputRow.orientation = LinearLayout.HORIZONTAL
+        inputRow.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            56
+        )
+
         inputView = EditText(this)
         inputView.textSize = 16f
         inputView.typeface = android.graphics.Typeface.MONOSPACE
@@ -86,10 +98,11 @@ class MainActivity : AppCompatActivity() {
         inputView.setHintTextColor(Color.parseColor("#888888"))
         inputView.hint = "Ketik perintah..."
         inputView.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        inputView.imeOptions = EditorInfo.IME_ACTION_DONE
-        inputView.setPadding(12, 10, 12, 10)
+        inputView.imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        inputView.setPadding(12, 10, 8, 10)
         inputView.setBackgroundColor(Color.parseColor("#1E1E1E"))
 
+        // Enter via hardware keyboard
         inputView.setOnKeyListener { _, keyCode, event ->
             if (keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN) {
                 val cmd = inputView.text.toString()
@@ -99,8 +112,12 @@ class MainActivity : AppCompatActivity() {
             } else false
         }
 
+        // Enter via soft keyboard (GO/DONE/UNSPECIFIED)
         inputView.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_UNSPECIFIED) {
+            if (actionId == EditorInfo.IME_ACTION_GO ||
+                actionId == EditorInfo.IME_ACTION_DONE ||
+                actionId == EditorInfo.IME_ACTION_SEND ||
+                actionId == EditorInfo.IME_ACTION_UNSPECIFIED) {
                 val cmd = inputView.text.toString()
                 inputView.text.clear()
                 executeCommand(cmd)
@@ -108,12 +125,31 @@ class MainActivity : AppCompatActivity() {
             } else false
         }
 
-        val ivParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            52
+        val inputParams = LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.MATCH_PARENT, 1f
         )
-        inputView.layoutParams = ivParams
-        root.addView(inputView)
+        inputView.layoutParams = inputParams
+        inputRow.addView(inputView)
+
+        btnExecute = Button(this)
+        btnExecute.text = "JALANKAN"
+        btnExecute.textSize = 14f
+        btnExecute.setTextColor(Color.parseColor("#FFFFFF"))
+        btnExecute.setBackgroundColor(Color.parseColor("#00FF00"))
+        btnExecute.setPadding(16, 8, 16, 8)
+        btnExecute.setOnClickListener {
+            val cmd = inputView.text.toString()
+            inputView.text.clear()
+            executeCommand(cmd)
+        }
+        val btnParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.MATCH_PARENT
+        )
+        btnExecute.layoutParams = btnParams
+        inputRow.addView(btnExecute)
+
+        root.addView(inputRow)
 
         setContentView(root)
         Log.d(TAG, "setContentView done")
@@ -153,6 +189,8 @@ class MainActivity : AppCompatActivity() {
         if (currentSessionIndex >= 0) {
             sessions[currentSessionIndex].history.add(cmd)
         }
+
+        Log.d(TAG, "Executing: $cmd in dir: $currentDir")
 
         when {
             cmd.equals("clear", ignoreCase = true) -> {
@@ -206,6 +244,7 @@ class MainActivity : AppCompatActivity() {
                     scrollToBottomSafe()
                 }
             } catch (e: Exception) {
+                Log.e(TAG, "Command execution failed", e)
                 handler.post {
                     appendOutputSafe("Error: ${e.message ?: "tidak diketahui"}\n$ ")
                     scrollToBottomSafe()
